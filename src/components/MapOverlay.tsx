@@ -1,26 +1,27 @@
 import React from 'react';
-import { ARENA_SOLIDS, JUMP_PADS, MAP_ZONES, SWING_ANCHORS } from '../game/arenaData';
-import type { HudSnapshot } from '../game/types';
+import { WORLD_DEFINITION } from '../game/arenaData';
+import type { DeepReadonly, HudSnapshot } from '../game/types';
 
 interface MapOverlayProps {
-  hud: HudSnapshot;
+  hud: DeepReadonly<HudSnapshot>;
   onClose: () => void;
 }
 
-// Map world coordinates (-48..48 in X and Z) into 360x360 SVG coordinates
+const SVG_SCALE = 170 / WORLD_DEFINITION.halfExtent;
+
 function toSvgX(worldX: number): number {
-  return 180 + worldX * 3.65;
+  return 180 + worldX * SVG_SCALE;
 }
 
 function toSvgY(worldZ: number): number {
-  return 180 + worldZ * 3.65;
+  return 180 + worldZ * SVG_SCALE;
 }
 
 export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
   const playerSvgX = toSvgX(hud.playerX);
   const playerSvgY = toSvgY(hud.playerZ);
-  // yaw = 0 faces -Z (up in SVG); positive yaw rotates CCW (left in SVG)
   const headingDeg = (-hud.playerYaw * 180) / Math.PI;
+  const activeSector = WORLD_DEFINITION.sectors.find((s) => s.id === hud.sectorId);
 
   return (
     <div
@@ -30,7 +31,6 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
       aria-label="Sky-Foundry Citadel Tactical Map"
     >
       <div className="hud-chamfer w-full max-w-5xl bg-[#101924] border border-[#f4f1ea]/22 p-4 sm:p-5 shadow-2xl max-h-[94vh] overflow-y-auto">
-        {/* Header Bar */}
         <div className="flex items-center justify-between gap-4 pb-3 mb-4 border-b border-[#f4f1ea]/14">
           <div>
             <div className="flex items-center gap-2.5">
@@ -40,11 +40,16 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
               </h2>
             </div>
             <p className="text-xs text-[#94a3b8] mt-0.5">
-              Current Sector:{' '}
+              Sector:{' '}
+              <span className="font-display font-bold tracking-wider text-[#38bdf8]">
+                {activeSector?.name.toUpperCase() ?? hud.sectorId}
+              </span>{' '}
+              · District:{' '}
               <span className="font-display font-bold tracking-wider text-[#fb923c]">
                 {hud.currentZoneName}
               </span>{' '}
-              · White walls accept portals · Orange chevrons support wall-running · Gold nodes are web-swing cranes
+              · Objective:{' '}
+              <span className="font-mono-hud text-[#f4f1ea]">{hud.objective}</span>
             </p>
           </div>
 
@@ -60,9 +65,7 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
           </button>
         </div>
 
-        {/* Main 2-Column Content: Live Architectural Schematic + Sector Breakdown */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Interactive Architectural Blueprint */}
           <div className="lg:col-span-6 flex flex-col gap-3">
             <div className="relative bg-[#0b131c] border border-[#f4f1ea]/16 p-3">
               <svg
@@ -71,7 +74,6 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
                 role="img"
                 aria-label="Top-down architectural map of Sky-Foundry Citadel"
               >
-                {/* Subtle Blueprint Grid */}
                 <g stroke="#1e2d3d" strokeWidth="0.7">
                   {[60, 120, 180, 240, 300].map((p) => (
                     <React.Fragment key={p}>
@@ -81,20 +83,21 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
                   ))}
                 </g>
 
-                {/* Compass Labels */}
                 <text x="180" y="18" textAnchor="middle" fill="#64748b" fontSize="9" fontFamily="monospace">
-                  NORTH RAMPART (-Z)
+                  NORTH OVERLOOK RAMPART (-Z)
                 </text>
                 <text x="180" y="352" textAnchor="middle" fill="#64748b" fontSize="9" fontFamily="monospace">
                   SOUTH LAUNCH DECK (+Z)
                 </text>
 
-                {/* Arena Solids Footprint */}
-                {ARENA_SOLIDS.map((b) => {
+                {/* Authoritative WorldDefinition Solids */}
+                {WORLD_DEFINITION.solids
+                  .filter((b) => !b.id.startsWith('city_ground_'))
+                  .map((b) => {
                   const x = toSvgX(b.minX);
                   const y = toSvgY(b.minZ);
-                  const w = Math.max(2.5, (b.maxX - b.minX) * 3.65);
-                  const h = Math.max(2.5, (b.maxZ - b.minZ) * 3.65);
+                  const w = Math.max(1.8, (b.maxX - b.minX) * SVG_SCALE);
+                  const h = Math.max(1.8, (b.maxZ - b.minZ) * SVG_SCALE);
 
                   let fill = '#223346';
                   let stroke = '#475569';
@@ -103,6 +106,12 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
                   if (b.material === 'concrete') {
                     fill = '#33465a';
                     stroke = '#64748b';
+                  } else if (b.material === 'road') {
+                    fill = '#182230';
+                    stroke = '#94a3b8';
+                  } else if (b.material === 'skyscraper') {
+                    fill = '#1d4ed8';
+                    stroke = '#7dd3fc';
                   } else if (b.material === 'portalPanel') {
                     fill = '#e2e8f0';
                     stroke = '#38bdf8';
@@ -111,9 +120,7 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
                     stroke = '#fde047';
                   }
 
-                  if (b.maxY > 14) {
-                    opacity = 0.72;
-                  }
+                  if (b.maxY > 14) opacity = 0.72;
 
                   return (
                     <rect
@@ -131,7 +138,7 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
                 })}
 
                 {/* Kinetic Jump Pads */}
-                {JUMP_PADS.map((jp) => (
+                {WORLD_DEFINITION.jumpPads.map((jp) => (
                   <circle
                     key={jp.id}
                     cx={toSvgX(jp.x)}
@@ -145,13 +152,13 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
                 ))}
 
                 {/* Overhead Web-Swing Crane Anchors */}
-                {SWING_ANCHORS.map((a) => (
+                {WORLD_DEFINITION.anchors.map((a) => (
                   <g key={a.id} transform={`translate(${toSvgX(a.x)}, ${toSvgY(a.z)})`}>
                     <polygon points="0,-4 4,0 0,4 -4,0" fill="#f59e0b" stroke="#0b131c" strokeWidth="0.8" />
                   </g>
                 ))}
 
-                {/* Live Portals & Enemies/Boss */}
+                {/* Live Portals & Hostiles */}
                 {hud.minimapBlips.map((blip, idx) => {
                   const bx = toSvgX(blip.x);
                   const by = toSvgY(blip.z);
@@ -210,7 +217,6 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
               </svg>
             </div>
 
-            {/* Compact Map Legend */}
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px] font-medium text-[#cbd5e1]">
               <div className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 bg-[#f4f1ea] border border-[#0ea5e9]" />
@@ -239,15 +245,13 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
             </div>
           </div>
 
-          {/* Right: 5 Named Sectors & Tactical Guide */}
+          {/* Right: 5 Authoritative Sectors highlighted strictly by hud.sectorId (fixes D21) */}
           <div className="lg:col-span-6 flex flex-col gap-2">
-            {MAP_ZONES.map((zone) => {
-              const isCurrent = hud.currentZoneName.toUpperCase().includes(
-                zone.name.split(' ')[0].toUpperCase(),
-              );
+            {WORLD_DEFINITION.sectors.map((sector) => {
+              const isCurrent = hud.sectorId === sector.id;
               return (
                 <div
-                  key={zone.id}
+                  key={sector.id}
                   className={`px-3.5 py-2.5 border transition-colors ${
                     isCurrent
                       ? 'bg-[#172637] border-[#0ea5e9]'
@@ -256,20 +260,20 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({ hud, onClose }) => {
                 >
                   <div className="flex items-baseline justify-between gap-2 mb-0.5">
                     <h3 className="font-display text-sm font-bold tracking-wider text-[#f4f1ea]">
-                      {zone.name.toUpperCase()}
+                      {sector.name.toUpperCase()}
                       {isCurrent && (
                         <span className="ml-2 text-[10px] font-mono-hud text-[#38bdf8]">
-                          [HERE]
+                          [ACTIVE SECTOR]
                         </span>
                       )}
                     </h3>
                     <span className="font-mono-hud text-[11px] font-semibold text-[#fb923c]">
-                      {zone.elevation}
+                      {sector.elevation}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#cbd5e1] leading-snug mb-1">{zone.summary}</p>
+                  <p className="text-[11px] text-[#cbd5e1] leading-snug mb-1">{sector.summary}</p>
                   <p className="text-[11px] text-[#38bdf8] leading-snug">
-                    <strong className="font-semibold text-[#7dd3fc]">Tactic:</strong> {zone.tactics}
+                    <strong className="font-semibold text-[#7dd3fc]">Tactic:</strong> {sector.tactics}
                   </p>
                 </div>
               );

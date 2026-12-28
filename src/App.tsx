@@ -1,143 +1,134 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ControlsModal } from './components/ControlsModal';
 import { GameHud } from './components/GameHud';
 import { MapOverlay } from './components/MapOverlay';
+import { SettingsModal } from './components/SettingsModal';
 import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
-import { StrandlineEngine } from './game/engine';
-import type { HudSnapshot, RunSummary } from './game/types';
-
-const INITIAL_HUD: HudSnapshot = {
-  phase: 'title',
-  outcome: null,
-  hp: 100,
-  maxHp: 100,
-  ammo: 24,
-  maxAmmo: 24,
-  reloading: false,
-  speed: 0,
-  peakSpeed: 0,
-  movementMode: 'GROUND',
-  score: 0,
-  bestScore: 0,
-  wave: 1,
-  maxWaves: 4,
-  enemiesRemaining: 0,
-  kills: 0,
-  styleMultiplier: 1,
-  styleLabel: '',
-  bluePortalActive: true,
-  orangePortalActive: true,
-  grappleInRange: false,
-  swinging: false,
-  hitMarkerTimer: 0,
-  hitCrit: false,
-  damageFlash: 0,
-  waveBanner: '',
-  pointerLocked: false,
-  muted: false,
-  elapsedTime: 0,
-  styleFeed: [],
-  tutorial: {
-    active: false,
-    stageIndex: 0,
-    totalStages: 7,
-    stageId: 'done',
-    title: '',
-    instruction: '',
-    hintKeys: '',
-    progressText: '',
-  },
-  boss: {
-    active: false,
-    name: 'KAZE-ZERO',
-    subtitle: 'CRIMSON SERAPH',
-    hp: 0,
-    maxHp: 720,
-    phase2: false,
-    attackCallout: '',
-  },
-  playerX: 0,
-  playerZ: 36,
-  playerYaw: 0,
-  currentZoneName: 'SOUTH LAUNCH DECK',
-  minimapBlips: [],
-  mapOpen: false,
-};
+import { GameApplication } from './game/platform/GameApplication';
+import { INITIAL_HUD_SNAPSHOT } from './game/presentation/HudBridge';
+import { DEFAULT_SAVE_DATA, loadSaveData } from './game/storage';
+import type { DeepReadonly, GameSettings, HudSnapshot, RunSummary, SaveData } from './game/types';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<StrandlineEngine | null>(null);
+  const appRef = useRef<GameApplication | null>(null);
 
-  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [hud, setHud] = useState<DeepReadonly<HudSnapshot>>(INITIAL_HUD_SNAPSHOT);
+  const [saveData, setSaveData] = useState<SaveData>(() =>
+    typeof window !== 'undefined' ? loadSaveData() : DEFAULT_SAVE_DATA,
+  );
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
+  const [webglError, setWebglError] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [controlsModalTab, setControlsModalTab] = useState<'controls' | 'credits' | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const closeAllModals = useCallback(() => {
+    setSettingsOpen(false);
+    setControlsModalTab(null);
+  }, []);
 
   const handleStartTutorial = useCallback(() => {
     setRunSummary(null);
-    engineRef.current?.startNewGame(true, true);
-  }, []);
+    closeAllModals();
+    appRef.current?.startNewGame(true, true);
+  }, [closeAllModals]);
 
   const handleStartDirect = useCallback(() => {
     setRunSummary(null);
-    engineRef.current?.startNewGame(true, false);
-  }, []);
+    closeAllModals();
+    appRef.current?.startNewGame(true, false);
+  }, [closeAllModals]);
 
   const handleSkipTutorial = useCallback(() => {
-    engineRef.current?.skipTutorial();
+    appRef.current?.skipTutorial();
+  }, []);
+
+  const handleSkipCinematic = useCallback(() => {
+    appRef.current?.skipCinematic();
   }, []);
 
   const handleToggleMap = useCallback(() => {
-    engineRef.current?.toggleMapOverlay();
+    appRef.current?.toggleMapOverlay();
   }, []);
 
   const handlePause = useCallback(() => {
-    engineRef.current?.pauseGame();
+    appRef.current?.pauseGame();
   }, []);
 
   const handleResume = useCallback(() => {
-    engineRef.current?.resumeGame();
-  }, []);
+    closeAllModals();
+    appRef.current?.setUiModalOpen(false);
+    appRef.current?.resumeGame();
+  }, [closeAllModals]);
 
   const handleTitle = useCallback(() => {
     setRunSummary(null);
-    engineRef.current?.returnToTitle();
-  }, []);
+    closeAllModals();
+    appRef.current?.returnToTitle();
+  }, [closeAllModals]);
 
   const handleToggleMute = useCallback(() => {
-    engineRef.current?.toggleMute();
+    appRef.current?.toggleMute();
   }, []);
 
-  // Mount WebGLRenderer & 3D scene exactly once (never torn down by React HUD updates)
+  const handleSettingsChange = useCallback((partial: Partial<GameSettings>) => {
+    const updated = appRef.current?.applySettings(partial, true);
+    if (updated) setSaveData(updated);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    GameApplication.toggleFullscreen();
+  }, []);
+
+  // Synchronize React modal visibility with engine InputContext contract (fixes D32)
+  useEffect(() => {
+    appRef.current?.setUiModalOpen(settingsOpen || controlsModalTab !== null);
+  }, [settingsOpen, controlsModalTab]);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  useEffect(() => {
+    if (hud.phase === 'playing') {
+      closeAllModals();
+    }
+  }, [hud.phase, closeAllModals]);
+
+  // Mount GameApplication exactly once (never torn down by React HUD updates)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    const engine = new StrandlineEngine(container, {
-      onHudUpdate: (snapshot) => {
-        setHud(snapshot);
-      },
-      onRunEnd: (summary) => {
-        setRunSummary(summary);
+    const { app, error } = GameApplication.mount(container, {
+      onHudUpdate: (snapshot) => setHud(snapshot),
+      onRunEnd: (summary) => setRunSummary(summary),
+      onSaveUpdate: (save) => setSaveData(save),
+      onCloseModal: () => {
+        setSettingsOpen(false);
+        setControlsModalTab(null);
       },
     });
-    engineRef.current = engine;
 
-    // Support ?autostart=1 (direct Wave 1 combat) and ?tutorial=1 (direct 7-stage training)
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('tutorial') === '1') {
-      engine.startNewGame(false, true);
-    } else if (params.get('autostart') === '1') {
-      engine.startNewGame(false, false);
+    if (error || !app) {
+      setWebglError(error ?? 'WebGL2 is required to run STRANDLINE.');
+      return;
     }
 
+    appRef.current = app;
     return () => {
-      engine.dispose();
-      engineRef.current = null;
+      app.dispose();
+      appRef.current = null;
     };
   }, []);
 
-  // Bind Enter / Space on Title screen to trigger the guided Start handshake
+  // Bind Enter / Space on Title screen when no modal is open
   useEffect(() => {
-    if (hud.phase !== 'title') return;
+    if (hud.phase !== 'title' || settingsOpen || controlsModalTab !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault();
@@ -146,11 +137,27 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hud.phase, handleStartTutorial]);
+  }, [hud.phase, settingsOpen, controlsModalTab, handleStartTutorial]);
+
+  if (webglError) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-[#0d151e] p-6 text-[#f4f1ea]">
+        <div className="hud-chamfer max-w-md bg-[#121e2b] border border-[#ef4444]/60 p-7">
+          <h1 className="font-display text-2xl font-bold tracking-wider text-[#f4f1ea] mb-2">
+            WEBGL2 REQUIRED
+          </h1>
+          <p className="text-sm text-[#cbd5e1] mb-4">{webglError}</p>
+          <p className="text-xs text-[#94a3b8]">
+            Enable hardware acceleration in a modern desktop browser (Chrome, Edge, Firefox, or
+            Safari) and reload to enter the Sky-Foundry Citadel.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#101820]">
-      {/* Dedicated isolated WebGL canvas container */}
       <div
         ref={mountRef}
         data-testid="game-viewport"
@@ -159,10 +166,15 @@ export default function App() {
 
       {hud.phase === 'title' && (
         <TitleScreen
-          bestScore={hud.bestScore}
+          saveData={saveData}
           muted={hud.muted}
+          isFullscreen={isFullscreen}
           onStartTutorial={handleStartTutorial}
           onStartDirect={handleStartDirect}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenControls={() => setControlsModalTab('controls')}
+          onOpenCredits={() => setControlsModalTab('credits')}
+          onToggleFullscreen={handleToggleFullscreen}
           onToggleMute={handleToggleMute}
         />
       )}
@@ -170,10 +182,12 @@ export default function App() {
       {hud.phase === 'playing' && (
         <GameHud
           hud={hud}
+          showPerfStats={saveData.settings.showPerfStats}
           onPause={handlePause}
           onToggleMute={handleToggleMute}
           onToggleMap={handleToggleMap}
           onSkipTutorial={handleSkipTutorial}
+          onSkipCinematic={handleSkipCinematic}
         />
       )}
 
@@ -188,9 +202,30 @@ export default function App() {
           score={hud.score}
           wave={hud.wave}
           maxWaves={hud.maxWaves}
+          isFullscreen={isFullscreen}
           onResume={handleResume}
           onRestart={handleStartDirect}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenControls={() => setControlsModalTab('controls')}
+          onToggleFullscreen={handleToggleFullscreen}
           onTitle={handleTitle}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsModal
+          settings={saveData.settings}
+          isFullscreen={isFullscreen}
+          onChange={handleSettingsChange}
+          onToggleFullscreen={handleToggleFullscreen}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {controlsModalTab !== null && (
+        <ControlsModal
+          initialTab={controlsModalTab}
+          onClose={() => setControlsModalTab(null)}
         />
       )}
     </div>

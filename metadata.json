@@ -1,6 +1,6 @@
 {
   "name": "STRANDLINE",
-  "description": "A first-person 3D kinetic parkour shooter combining web-swinging, momentum-preserving portals, wall-running, and aerial combat.",
+  "description": "A standalone browser-native first-person 3D kinetic parkour shooter combining web-swinging, live momentum-preserving portals, wall-running, and aerial boss combat.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }
