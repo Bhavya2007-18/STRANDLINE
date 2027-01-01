@@ -1,20 +1,26 @@
 {
   "name": "strandline",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "STRANDLINE — Kinetic Grapple & Portal Arena: standalone browser-native 3D first-person parkour shooter.",
+  "description": "STRANDLINE: a 5v5 first-person arena shooter in a world sewn from cloth.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --port=4173",
-    "clean": "rm -rf dist",
+    "clean": "node -e \"import('node:fs').then((fs)=>fs.rmSync('dist',{recursive:true,force:true}))\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/physics.test.ts tests",
-    "test:e2e": "playwright test"
+    "test": "tsx --test \"tests/**/*.test.ts\"",
+    "test:legacy": "cd legacy && tsx --test \"tests/**/*.test.ts\"",
+    "test:e2e": "playwright test",
+    "bots": "tsx tools/bot-matches.ts"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
+    "@fontsource-variable/hanken-grotesk": "^6.0.2",
+    "@fontsource/bagel-fat-one": "^6.0.1",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.1.1",
     "react": "^19.0.1",
@@ -27,7 +33,6 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
   }

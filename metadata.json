@@ -1,6 +1,6 @@
 {
   "name": "STRANDLINE",
-  "description": "A standalone browser-native first-person 3D kinetic parkour shooter combining web-swinging, live momentum-preserving portals, wall-running, and aerial boss combat.",
+  "description": "A 5v5 first-person arena shooter in a world sewn from cloth. Swing on thread, step through eyelets and unravel the rival dye house.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

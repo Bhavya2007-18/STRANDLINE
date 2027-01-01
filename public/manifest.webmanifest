@@ -1,18 +1,1 @@
-{
-  "name": "STRANDLINE — Kinetic Grapple & Portal Arena",
-  "short_name": "STRANDLINE",
-  "description": "Standalone browser-native first-person 3D kinetic parkour shooter with pendulum web-swinging, live momentum-preserving portals, and boss combat.",
-  "start_url": "./",
-  "display": "fullscreen",
-  "orientation": "landscape",
-  "background_color": "#101820",
-  "theme_color": "#101820",
-  "icons": [
-    {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
-}
+{ "name": "STRANDLINE", "short_name": "STRANDLINE", "description": "A 5v5 first-person arena shooter in a world sewn from cloth.", "start_url": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#211a3d", "theme_color": "#211a3d", "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }

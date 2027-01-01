@@ -1,5 +1,5 @@
 const CACHE_NAME = 'strandline-static-__BUILD_HASH__';
-const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'/*__BUILD_ASSETS__*/];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -37,6 +37,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html'))),
+      .catch(() => caches.match(req, { ignoreVary: true, ignoreSearch: req.mode === 'navigate' }).then((cached) => cached || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))),
   );
 });
